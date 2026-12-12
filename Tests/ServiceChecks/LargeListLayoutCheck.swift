@@ -49,7 +49,7 @@ struct LargeListLayoutCheck {
             backing: .buffered,
             defer: false
         )
-        window.contentView = NSHostingView(rootView: ContentView(store: store))
+        window.contentView = NSHostingView(rootView: ContentView(store: store, openQuickLauncher: {}))
         window.orderBack(nil)
         defer { window.orderOut(nil); window.contentView = nil }
         try await pause(milliseconds: 300)
@@ -110,11 +110,13 @@ struct LargeListLayoutCheck {
         longLines[targetLine - 2] = "  User ops"
         longLines[targetLine - 1] = "  Port 2222"
         longLines[targetLine] = "  HostName line100k.example.invalid"
+        longLines[targetLine + 1] = "  HostName alternate.example.invalid"
         try longLines.joined(separator: "\n").write(to: longLinesConfig, atomically: true, encoding: .utf8)
 
         let rootText = """
         Host alpha-local
           HostName alpha.example.invalid
+          HostName secondary.example.invalid
           User dev
 
         Include \(ec2Config.path)
@@ -249,6 +251,7 @@ struct LargeListLayoutCheck {
         try require(findCodeLineView(in: window, rightOf: tableRightX, lineNumber: targetLineString) == nil, "collapsed code excerpt must not be rendered initially")
 
         // First-click line button while collapsed: simultaneously loads excerpt once and jumps into viewport.
+        try await expandDeclarations(in: window, rightOf: tableRightX, store: store)
         let lineButton = try findDeclarationLineButton(in: window, rightOf: tableRightX, rowValue: "2222")
         lineButton.performClick(nil)
         try await wait {
@@ -321,6 +324,7 @@ struct LargeListLayoutCheck {
             store.excerptLoadDidFinish = nil
         }
 
+        try await expandDeclarations(in: window, rightOf: tableRightX, store: store)
         let lineButton = try findDeclarationLineButton(in: window, rightOf: tableRightX, rowValue: "dev")
         lineButton.performClick(nil)
         try await wait { gate.hasCapturedOldResult && store.excerptReadCount == baselineReads + 1 }
@@ -380,6 +384,22 @@ struct LargeListLayoutCheck {
                   view.convert(view.bounds.origin, to: nil).x >= minX else { return false }
             return enclosingScrollViews(of: view).count >= 2
         }
+    }
+
+    @MainActor
+    private static func expandDeclarations(in window: NSWindow, rightOf minX: CGFloat, store: AppStore) async throws {
+        let reads = store.excerptReadCount
+        try require(findDetailTextView(in: window, rightOf: minX, value: "声明值") == nil, "declarations start collapsed")
+        // SwiftUI renders the link label separately from the native button.
+        let label = try requireValue(findDetailTextView(in: window, rightOf: minX, value: "HostName"), "HostName")
+        let heading = label.convert(label.bounds, to: nil)
+        let summary = allViews(ofType: NSButton.self, in: window.contentView!).first { button in
+            let frame = button.convert(button.bounds, to: nil)
+            return abs(frame.minX - heading.minX) < 4 && (0...30).contains(heading.minY - frame.midY)
+        }
+        try requireValue(summary, "multiple declaration link").performClick(nil)
+        try await wait { findDetailTextView(in: window, rightOf: minX, value: "声明值") != nil }
+        try require(store.excerptReadCount == reads, "expanding declarations must not read source files")
     }
 
     @MainActor

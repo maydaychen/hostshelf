@@ -23,7 +23,9 @@ struct HostShelfApp: App {
 
     var body: some Scene {
         WindowGroup("HostShelf", id: "main") {
-            ContentView(store: store)
+            ContentView(store: store) {
+                quickLauncher.toggle(store: store) { MainWindowAction.showRegistered() }
+            }
                 .frame(minWidth: 880, minHeight: 560)
                 .background(MainWindowMarker { _ = store.flushAllAnnotations() })
                 .task {

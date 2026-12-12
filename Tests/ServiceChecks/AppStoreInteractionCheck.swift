@@ -68,6 +68,19 @@ struct AppStoreInteractionCheck {
         store.stageAnnotation(alias: "beta", group: "draft", note: "flush now")
         store.toggleFavorite("beta")
         try require(store.flushAnnotation(alias: "beta") && store.annotation(for: "beta").isFavorite, "flush preserves concurrent favorite change")
+        store.sidebarSelection = .all
+        store.hostOrder = .favorites
+        try require(store.visibleHosts.first?.alias == "beta" && store.visibleHosts.count == 6, "favorite priority keeps other hosts")
+        store.hostOrder = .recent
+        try require(store.visibleHosts.prefix(3).map(\.alias) == ["beta", "gamma", "alpha"] && store.visibleHosts.count == 6,
+                    "recent priority keeps unlaunched hosts and breaks ties by alias")
+        store.selectedHostAlias = "beta"
+        store.moveSelection(by: -1)
+        try require(store.selectedHostAlias == "beta", "up arrow stops at first match")
+        store.moveSelection(by: 1)
+        try require(store.selectedHostAlias == "gamma", "down arrow respects sorted results")
+        store.hostOrder = .alias
+        store.sidebarSelection = .recent
         let flushedFile = try fileIdentity(metadata)
         try await Task.sleep(for: .milliseconds(500))
         try require(try fileIdentity(metadata) == flushedFile, "flushing cancels pending timer")
@@ -95,9 +108,10 @@ struct AppStoreInteractionCheck {
         try await wait { !store.isConnecting }
         try require(calls.aliases == ["alpha"] && store.errorNotice == nil, "duplicate submission ignored and success has no alert")
         try require(store.recentHosts.first?.alias == "alpha" && store.statusMessage?.contains("已交给") == true, "handoff updates recent and lightweight feedback")
+        try require(store.feedback == .handedOff("alpha", .terminal), "inline confirmation identifies the original host and terminal")
         store.mainWindowDisappeared()
         store.mainWindowAppeared()
-        try require(store.statusMessage == nil && store.errorNotice == nil, "success does not reappear on window reopen")
+        try require(store.statusMessage == nil && store.feedback == nil && store.errorNotice == nil, "success does not reappear on window reopen")
         store.mainWindowDisappeared()
         store.connect(beta)
         try await wait { !store.isConnecting }

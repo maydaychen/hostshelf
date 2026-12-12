@@ -52,20 +52,19 @@ final class QuickLauncherController: NSObject, NSWindowDelegate {
         if let panel { return panel }
         let created = QuickLauncherPanel(
             contentRect: NSRect(x: 0, y: 0, width: 600, height: 420),
-            styleMask: [.titled, .fullSizeContentView],
+            styleMask: [.borderless],
             backing: .buffered,
             defer: false
         )
         created.isFloatingPanel = true
         created.level = .floating
         created.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
-        created.titleVisibility = .hidden
-        created.titlebarAppearsTransparent = true
         created.isMovableByWindowBackground = true
         created.hidesOnDeactivate = false
         created.isReleasedWhenClosed = false
         created.backgroundColor = .clear
-        created.hasShadow = true
+        created.isOpaque = false
+        created.hasShadow = false
         created.delegate = self
         panel = created
         return created

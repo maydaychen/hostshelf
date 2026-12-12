@@ -2,8 +2,35 @@ import AppKit
 import Foundation
 import HostShelfCore
 
+enum HostOrder: String, CaseIterable {
+    case alias = "按别名排序"
+    case favorites = "收藏优先"
+    case recent = "最近发起优先"
+
+    // Stable sorting keeps natural alias order for tied ranks.
+    func precedes(_ lhs: HostAnnotation, _ rhs: HostAnnotation) -> Bool {
+        switch self {
+        case .alias: return false
+        case .favorites: return lhs.isFavorite && !rhs.isFavorite
+        case .recent: return (lhs.lastLaunchedAt ?? .distantPast) > (rhs.lastLaunchedAt ?? .distantPast)
+        }
+    }
+}
+
+enum HostFeedback: Equatable {
+    case copied(String)
+    case handedOff(String, TerminalTarget)
+}
+
 @MainActor
 extension AppStore {
+    func moveSelection(by step: Int) {
+        let hosts = visibleHosts
+        guard !hosts.isEmpty else { return }
+        let index = hosts.firstIndex { $0.alias == selectedHostAlias } ?? 0
+        selectedHostAlias = hosts[min(max(0, index + step), hosts.count - 1)].alias
+    }
+
     var allTags: [String] {
         var merged: Set<String> = []
         for (alias, saved) in metadata.annotations {
@@ -187,12 +214,12 @@ extension AppStore {
         selectedHostAlias = alias
     }
 
-    func copyToPasteboard(_ content: String, successMessage: String, errorCopyAlias: String? = nil) {
+    func copyToPasteboard(_ content: String, successMessage: String, errorCopyAlias: String? = nil, feedback: HostFeedback? = nil) {
         NSPasteboard.general.clearContents()
         guard NSPasteboard.general.setString(content, forType: .string) else {
             errorNotice = OperationNotice(message: "无法访问剪贴板，请稍后重试。", copyAlias: errorCopyAlias)
             return
         }
-        showTransientStatus(successMessage)
+        showTransientStatus(successMessage, feedback: feedback)
     }
 }

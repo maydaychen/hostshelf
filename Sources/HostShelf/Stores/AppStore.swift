@@ -42,12 +42,16 @@ final class AppStore {
     private(set) var metadataError: String?
     private(set) var metadataWritable = true
     var sidebarSelection: SidebarFilter? = .all
+    var hostOrder: HostOrder = .alias
     var selectedHostAlias: String?
     var searchText = ""
     var errorNotice: OperationNotice?
     var pendingConfirmation: PendingConnectionConfirmation?
     @ObservationIgnored var onConfirmationRequired: (@MainActor () -> Void)?
-    private(set) var statusMessage: String?
+    private(set) var statusMessage: String? {
+        didSet { feedback = nil }
+    }
+    private(set) var feedback: HostFeedback?
     private(set) var connectingAlias: String?
     var isConnecting: Bool { connectingAlias != nil }
     var showDiagnostics = false
@@ -117,7 +121,7 @@ final class AppStore {
     var visibleHosts: [HostEntry] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         let filter = sidebarSelection ?? .all
-        if filter == .all && query.isEmpty { return sortedHosts }
+        if filter == .all && query.isEmpty && hostOrder == .alias { return sortedHosts }
         let filtered = sortedHosts.compactMap { host -> (host: HostEntry, score: Int)? in
             let annotation = annotation(for: host.alias)
             let matchesFilter: Bool
@@ -136,10 +140,11 @@ final class AppStore {
             return (host, score)
         }
         if filter == .recent { return sortedRecentHosts(filtered.map(\.host)) }
-        if query.isEmpty { return filtered.map(\.host) }
+        if query.isEmpty && hostOrder == .alias { return filtered.map(\.host) }
         return filtered.sorted { lhs, rhs in
             if lhs.score != rhs.score { return lhs.score > rhs.score }
-            return lhs.host.alias.localizedStandardCompare(rhs.host.alias) == .orderedAscending
+            guard hostOrder != .alias else { return false }
+            return hostOrder.precedes(annotation(for: lhs.host.alias), annotation(for: rhs.host.alias))
         }.map(\.host)
     }
 
@@ -351,7 +356,7 @@ final class AppStore {
                 let success = mode == .tunnelOnly
                     ? "已通过 \(target.displayName) 发起 SSH 隧道（-N）。"
                     : "已交给 \(target.displayName)，登录结果请在终端中查看。"
-                showTransientStatus(success)
+                showTransientStatus(success, feedback: mode == .interactive ? .handedOff(host.alias, target) : nil)
             } catch let error as TerminalLaunchError {
                 statusMessage = nil
                 let denied: Bool
@@ -371,7 +376,7 @@ final class AppStore {
     func copyCommand(for alias: String) {
         do {
             let command = try SSHCommand.connectionCommand(for: alias)
-            copyToPasteboard(command, successMessage: "已复制连接命令。", errorCopyAlias: alias)
+            copyToPasteboard(command, successMessage: "已复制连接命令。", errorCopyAlias: alias, feedback: .copied(alias))
         } catch { errorNotice = OperationNotice(message: error.localizedDescription) }
     }
 
@@ -399,10 +404,11 @@ final class AppStore {
         if !isConnecting { statusMessage = nil }
     }
 
-    func showTransientStatus(_ message: String) {
+    func showTransientStatus(_ message: String, feedback: HostFeedback? = nil) {
         statusTask?.cancel()
         statusMessage = visibleWindowCount > 0 ? message : nil
         guard statusMessage != nil else { return }
+        self.feedback = feedback
         statusTask = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(3)) } catch { return }
             guard !Task.isCancelled else { return }

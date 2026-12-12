@@ -4,6 +4,9 @@ import SwiftUI
 struct HostTopologySection: View {
     var store: AppStore
     let host: HostEntry
+    let width: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var replay = 0
 
     var body: some View {
         let jumps = store.jumpAnalysis(for: host)
@@ -23,34 +26,47 @@ struct HostTopologySection: View {
 
     private func jumpSection(_ analysis: ProxyJumpAnalysis) -> some View {
         VStack(alignment: .leading, spacing: HostShelfSpacing.s10) {
-            Label("跳板机链路", systemImage: "point.3.connected.trianglepath.dotted")
-                .hostSectionTitle()
+            HStack {
+                Text("跳板机链路").hostSectionTitle()
+                Spacer()
+                if !analysis.chains.isEmpty && !reduceMotion {
+                    Button { replay += 1 } label: {
+                        Label("回放路径", systemImage: "arrow.counterclockwise")
+                    }
+                    .buttonStyle(.link)
+                    .help("仅演示配置声明的路径，不发起连接")
+                }
+            }
 
             ForEach(Array(analysis.chains.enumerated()), id: \.offset) { _, chain in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: HostShelfSpacing.s6) {
-                        chainNode("本机", isEmphasized: false)
-                        ForEach(Array(chain.enumerated()), id: \.offset) { _, hop in
-                            Image(systemName: "arrow.right")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                            if let alias = hop.indexedAlias {
-                                Button(hop.target) {
-                                    store.selectHost(alias: alias)
+                let nodeWidth = max(106, width / CGFloat(chain.count + 2))
+                ScrollView(.horizontal) {
+                    HStack(alignment: .top, spacing: 0) {
+                        node("本机", symbol: "laptopcomputer")
+                            .foregroundStyle(.secondary).frame(width: nodeWidth)
+                        ForEach(Array(chain.enumerated()), id: \.offset) { index, hop in
+                            Group {
+                                if let alias = hop.indexedAlias {
+                                    Button { store.selectHost(alias: alias) } label: {
+                                        node(hop.target, symbol: "server.rack").foregroundStyle(Color.accentColor)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .help("查看跳板机 \(alias) 的配置")
+                                } else {
+                                    node(hop.target, symbol: "server.rack")
                                 }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
-                                .font(.system(.caption, design: .monospaced))
-                                .help("查看跳板机 \(alias) 的配置")
-                            } else {
-                                chainNode(hop.target, isEmphasized: false)
                             }
+                            .frame(width: nodeWidth)
+                            .overlay(alignment: .topLeading) { connector(width: nodeWidth, index: index) }
                         }
-                        Image(systemName: "arrow.right")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                        chainNode(host.alias, isEmphasized: true)
+                        node(host.alias, symbol: "externaldrive.connected.to.line.below")
+                            .frame(width: nodeWidth)
+                            .overlay(alignment: .topLeading) { connector(width: nodeWidth, index: chain.count) }
                     }
+                    .padding(.vertical, HostShelfSpacing.s10)
+                }
+                if chain.contains(where: \.isConditional) {
+                    Text("含条件声明").font(.caption).foregroundStyle(.secondary)
                 }
             }
 
@@ -85,21 +101,16 @@ struct HostTopologySection: View {
 
     private func forwardsSection(_ forwards: [PortForwardRule]) -> some View {
         VStack(alignment: .leading, spacing: HostShelfSpacing.s10) {
-            HStack(spacing: HostShelfSpacing.s10) {
-                Label("端口转发", systemImage: "arrow.left.arrow.right.circle")
-                    .hostSectionTitle()
-                Spacer(minLength: HostShelfSpacing.s8)
-                Button("仅建立隧道 (ssh -N)") {
-                    store.connectTunnel(host)
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    Text("端口转发").hostSectionTitle()
+                    Spacer(minLength: HostShelfSpacing.s8)
+                    tunnelActions
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(store.isConnecting)
-                Button("复制隧道命令") {
-                    store.copyTunnelCommand(host)
+                VStack(alignment: .leading) {
+                    Text("端口转发").hostSectionTitle()
+                    tunnelActions
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
             }
 
             ForEach(forwards) { rule in
@@ -138,14 +149,55 @@ struct HostTopologySection: View {
         }
     }
 
-    private func chainNode(_ title: String, isEmphasized: Bool) -> some View {
-        Text(title)
-            .font(.system(.caption, design: .monospaced))
-            .padding(.horizontal, HostShelfSpacing.s8)
-            .padding(.vertical, HostShelfSpacing.s4)
-            .background(
-                isEmphasized ? HostShelfSurface.selection : Color.secondary.opacity(0.12),
-                in: RoundedRectangle(cornerRadius: HostShelfRadius.small, style: .continuous)
-            )
+    private var tunnelActions: some View {
+        HStack(spacing: HostShelfSpacing.s8) {
+            Button("仅建立隧道（ssh -N）") { store.connectTunnel(host) }
+                .disabled(store.isConnecting)
+            Button("复制隧道命令") { store.copyTunnelCommand(host) }
+        }
+        .buttonStyle(HostActionStyle())
+        .controlSize(.small)
+    }
+
+    private func node(_ title: String, symbol: String) -> some View {
+        VStack(spacing: HostShelfSpacing.s10) {
+            Image(systemName: symbol).font(.title2).frame(height: 24).accessibilityHidden(true)
+            Text(title).font(.system(.callout, design: .monospaced))
+                .lineLimit(1).truncationMode(.middle).help(title)
+        }
+        .padding(.horizontal, HostShelfSpacing.s4)
+    }
+
+    private func connector(width: CGFloat, index: Int) -> some View {
+        JumpConnector(index: index, reduceMotion: reduceMotion)
+            .id(replay)
+            .frame(width: width - 52, height: 24)
+            .offset(x: 26 - width / 2)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct JumpConnector: View {
+    let index: Int
+    let reduceMotion: Bool
+    @State private var drawn = false
+
+    var body: some View {
+        Rectangle()
+            .fill(HostShelfSurface.separator)
+            .frame(height: 1)
+            .overlay {
+                Rectangle().fill(Color.accentColor.opacity(0.55))
+                    .scaleEffect(x: drawn || reduceMotion ? 1 : 0, anchor: .leading)
+            }
+            .overlay(alignment: .trailing) {
+                Image(systemName: "chevron.right").font(.caption2)
+                    .foregroundStyle(Color.accentColor.opacity(0.7)).offset(x: 2)
+            }
+            .onAppear {
+                guard !reduceMotion else { drawn = true; return }
+                withAnimation(.linear(duration: 0.36).delay(Double(index) * 0.36)) { drawn = true }
+            }
     }
 }

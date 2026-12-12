@@ -10,6 +10,8 @@ struct QuickLauncherView: View {
 
     @State private var query = ""
     @State private var selectedAlias: String?
+    @State private var appeared = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var rankedHosts: [HostEntry] {
         store.quickLauncherHosts(for: query)
@@ -23,11 +25,13 @@ struct QuickLauncherView: View {
     }
 
     var body: some View {
+        let matches = rankedHosts
+        let activeAlias = matches.first { $0.alias == selectedAlias }?.alias ?? matches.first?.alias
         VStack(spacing: 0) {
             HStack(spacing: HostShelfSpacing.s10) {
                 Image(systemName: "magnifyingglass")
-                    .font(.title3)
-                    .foregroundStyle(.secondary)
+                    .font(.title2)
+                    .foregroundStyle(Color.accentColor)
                     .accessibilityHidden(true)
                 QuickLauncherSearchField(
                     text: $query,
@@ -55,7 +59,7 @@ struct QuickLauncherView: View {
 
             Divider()
 
-            if rankedHosts.isEmpty {
+            if matches.isEmpty {
                 ContentUnavailableView(
                     store.hasScanned ? "没有匹配的主机" : "正在读取配置…",
                     systemImage: "magnifyingglass",
@@ -66,15 +70,16 @@ struct QuickLauncherView: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(spacing: 2) {
-                            ForEach(rankedHosts.prefix(60)) { host in
+                            ForEach(matches.prefix(60)) { host in
                                 QuickLauncherRow(
                                     host: host,
                                     annotation: store.annotation(for: host.alias),
                                     query: query,
-                                    isSelected: activeHost?.alias == host.alias,
+                                    isSelected: activeAlias == host.alias,
                                     isProtected: store.requiresConnectionConfirmation(for: host.alias)
                                 )
                                 .id(host.alias)
+                                .animation(reduceMotion ? nil : HostMotion.selection, value: activeAlias == host.alias)
                                 .contentShape(Rectangle())
                                 .onTapGesture(count: 2) {
                                     connect(host)
@@ -103,19 +108,22 @@ struct QuickLauncherView: View {
                 Spacer()
                 Text("Esc 关闭")
             }
-            .font(.caption2)
+            .font(.caption)
             .foregroundStyle(.secondary)
             .padding(.horizontal, HostShelfSpacing.s14)
             .padding(.vertical, HostShelfSpacing.s8)
         }
         .frame(width: 600, height: 420)
-        .background(.ultraThickMaterial, in: RoundedRectangle(cornerRadius: HostShelfRadius.large, style: .continuous))
+        .background(HostShelfSurface.text, in: RoundedRectangle(cornerRadius: HostShelfRadius.large, style: .continuous))
         .hairlineBorder(cornerRadius: HostShelfRadius.large)
+        .opacity(appeared || reduceMotion ? 1 : 0.55)
+        .animation(reduceMotion ? nil : HostMotion.feedback, value: appeared)
         .onChange(of: query) { _, _ in
-            selectedAlias = rankedHosts.first?.alias
+            selectedAlias = matches.first?.alias
         }
         .onAppear {
-            selectedAlias = rankedHosts.first?.alias
+            appeared = true
+            selectedAlias = matches.first?.alias
         }
     }
 
@@ -125,8 +133,7 @@ struct QuickLauncherView: View {
             selectedAlias = nil
             return
         }
-        guard let current = activeHost,
-              let index = visible.firstIndex(where: { $0.alias == current.alias }) else {
+        guard let index = visible.firstIndex(where: { $0.alias == selectedAlias }) else {
             selectedAlias = visible.first?.alias
             return
         }
@@ -169,25 +176,22 @@ private struct QuickLauncherRow: View {
                 .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
                 .frame(width: 18)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: HostShelfSpacing.s6) {
-                    Text(SearchHighlight.text(host.alias, query: query))
-                        .font(.system(.body, design: .monospaced).weight(.medium))
-                        .lineLimit(1)
-                    if !annotation.group.isEmpty {
-                        HostChip(annotation.group, isCompact: true)
-                    }
-                    HStack(spacing: HostShelfSpacing.s4) {
-                        ForEach(Array(annotation.tags.prefix(3)), id: \.self) { tag in
-                            HostTag(tag, isCompact: true)
-                        }
-                    }
-                }
+                Text(SearchHighlight.text(host.alias, query: query))
+                    .font(.system(.body, design: .monospaced).weight(.medium))
+                    .lineLimit(1)
+                    .foregroundStyle(isSelected ? Color.accentColor : Color.primary)
                 Text(SearchHighlight.text(HostListPresentation.subtitle(for: host, annotation: annotation), query: query))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
             Spacer(minLength: HostShelfSpacing.s8)
+            if !annotation.group.isEmpty {
+                HostChip(annotation.group, isCompact: true).lineLimit(1).frame(maxWidth: 124).fixedSize()
+            }
+            ForEach(Array(annotation.tags.prefix(2)), id: \.self) { tag in
+                HostTag(tag, isCompact: true).frame(maxWidth: 66).fixedSize()
+            }
             if isProtected {
                 Image(systemName: "shield.lefthalf.filled")
                     .font(.caption)
@@ -205,7 +209,7 @@ private struct QuickLauncherRow: View {
             }
         }
         .padding(.horizontal, HostShelfSpacing.s10)
-        .padding(.vertical, HostShelfSpacing.s6)
+        .padding(.vertical, HostShelfSpacing.s8)
         .background(
             RoundedRectangle(cornerRadius: HostShelfRadius.medium, style: .continuous)
                 .fill(isSelected ? HostShelfSurface.selection : Color.clear)

@@ -16,19 +16,50 @@ struct HostMetadataSection: View {
             HStack(alignment: .firstTextBaseline, spacing: HostShelfSpacing.s12) {
                 Text("本地备注").hostSectionTitle()
                 Spacer(minLength: HostShelfSpacing.s8)
-                Button(isEditing ? "完成" : "编辑分组与备注") {
-                    if isEditing {
-                        if store.flushAnnotation(alias: alias) { isEditing = false }
-                    } else {
-                        restoreDraft()
-                        isEditing = true
-                    }
+                Button {
+                    restoreDraft()
+                    isEditing = true
+                } label: {
+                    Label("编辑", systemImage: "square.and.pencil")
+                        .font(.callout)
                 }
-                .buttonStyle(.link)
-                .disabled(!store.metadataWritable)
+                .buttonStyle(.plain).foregroundStyle(Color.accentColor)
+                .help("编辑分组、备注、标签和连接确认")
+                .accessibilityLabel("编辑分组、备注、标签和连接确认")
+                .disabled(!store.metadataWritable && store.unsavedAnnotations[alias] == nil)
                 .accessibilityIdentifier("editHostMetadata")
             }
-            if isEditing {
+            Text(annotation.note.isEmpty ? "暂无备注。可添加此主机的用途和注意事项。" : annotation.note)
+                .font(.body)
+                .foregroundStyle(annotation.note.isEmpty ? Color.secondary : Color.primary)
+                .fixedSize(horizontal: false, vertical: true)
+            if !annotation.tags.isEmpty || annotation.lastLaunchedAt != nil {
+                HStack(alignment: .top, spacing: HostShelfSpacing.s8) {
+                    TagFlowLayout(spacing: HostShelfSpacing.s4) {
+                        ForEach(annotation.tags, id: \.self) { tag in
+                            Button { store.sidebarSelection = .tag(tag) } label: { HostTag(tag) }
+                                .buttonStyle(.plain)
+                                .help("按 #\(tag) 筛选")
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    if let launched = annotation.lastLaunchedAt {
+                        Text("最近发起 \(launched.formatted(date: .abbreviated, time: .shortened))")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            if store.unsavedAnnotations[alias] != nil && !isEditing {
+                Label("修改尚未保存，草稿已保留。", systemImage: "exclamationmark.triangle")
+                    .font(.caption).foregroundStyle(.orange)
+            }
+        }
+        .onDisappear { _ = store.flushAnnotation(alias: alias) }
+        .sheet(isPresented: $isEditing, onDismiss: { _ = store.flushAnnotation(alias: alias) }) {
+            VStack(alignment: .leading, spacing: HostShelfSpacing.s12) {
+                Text("编辑分组与备注").font(.title2.weight(.semibold))
+                Text(alias).font(.system(.body, design: .monospaced)).foregroundStyle(.secondary)
                 Picker("分组", selection: Binding(get: { draftGroup }, set: {
                     draftGroup = $0
                     stageDraft()
@@ -36,7 +67,8 @@ struct HostMetadataSection: View {
                     Text("未分组").tag("")
                     ForEach(store.groups, id: \.self) { Text($0).tag($0) }
                 }.disabled(!store.metadataWritable)
-                TextField("标签，例如 prod, hk（空格或逗号分隔）", text: Binding(get: { draftTagsText }, set: {
+                Text("标签").font(.callout.weight(.medium))
+                TextField("例如 prod, hk（空格或逗号分隔）", text: Binding(get: { draftTagsText }, set: {
                     draftTagsText = $0
                     stageDraft()
                 }))
@@ -44,6 +76,7 @@ struct HostMetadataSection: View {
                 .disabled(!store.metadataWritable)
                 .accessibilityLabel("主机标签")
                 .accessibilityIdentifier("hostTags")
+                Text("备注").font(.callout.weight(.medium))
                 TextEditor(text: Binding(get: { draftNote }, set: {
                     draftNote = $0
                     stageDraft()
@@ -62,45 +95,38 @@ struct HostMetadataSection: View {
                 ))
                 .disabled(!store.metadataWritable)
                 .accessibilityIdentifier("requiresConfirmationToggle")
-                Text("停止输入后自动保存到本机；点击“完成”立即保存，不会写回 SSH 配置。")
+                if store.isGroupProtected(draftGroup) {
+                    Label("分组已开启连接确认，取消勾选后仍需确认。", systemImage: "shield")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Text("停止输入后自动保存到本机，不会写回 SSH 配置。")
                     .font(.caption).foregroundStyle(.secondary)
                 if store.pendingAnnotationAliases.contains(alias) {
                     Label("正在等待保存…", systemImage: "clock")
                         .font(.caption).foregroundStyle(.secondary)
                 } else if store.unsavedAnnotations[alias] != nil {
-                    Label("修改尚未保存；本次运行期间保留草稿。", systemImage: "exclamationmark.triangle")
+                    Label("修改尚未保存，本次运行期间保留草稿。", systemImage: "exclamationmark.triangle")
                         .font(.caption).foregroundStyle(.orange)
                 }
-            } else {
-                Text(annotation.note.isEmpty ? "暂无备注。可添加此主机的用途和注意事项。" : annotation.note)
-                    .font(.callout)
-                    .foregroundStyle(annotation.note.isEmpty ? Color.secondary : Color.primary)
-                    .fixedSize(horizontal: false, vertical: true)
-                if !annotation.tags.isEmpty {
-                    TagFlowLayout(spacing: HostShelfSpacing.s4) {
-                        ForEach(annotation.tags, id: \.self) { tag in
-                            HostTag(tag)
-                        }
+                if let error = store.metadataError {
+                    Text(error).font(.callout).foregroundStyle(.orange)
+                }
+                HStack {
+                    Spacer()
+                    if store.metadataError != nil {
+                        Button("关闭并保留草稿") { isEditing = false }
                     }
+                    Button("完成") {
+                        if store.flushAnnotation(alias: alias) { isEditing = false }
+                    }
+                    .buttonStyle(HostActionStyle(primary: true))
+                    .keyboardShortcut(.defaultAction)
                 }
-                if let reason = store.confirmationReason(for: alias) {
-                    Label(reason, systemImage: "shield.lefthalf.filled")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                }
             }
-            if let launched = annotation.lastLaunchedAt {
-                Text("最近发起：\(launched.formatted(date: .abbreviated, time: .shortened))")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
+            .padding(HostShelfSpacing.s24)
+            .frame(width: 420)
+            .background(HostShelfSurface.text)
         }
-        .onAppear {
-            if store.unsavedAnnotations[alias] != nil {
-                restoreDraft()
-                isEditing = true
-            }
-        }
-        .onDisappear { _ = store.flushAnnotation(alias: alias) }
     }
 
     private func restoreDraft() {

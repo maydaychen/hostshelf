@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ContentView: View {
     @Bindable var store: AppStore
+    let openQuickLauncher: () -> Void
     @State private var isSearchFocused = false
 
     var body: some View {
@@ -11,6 +12,7 @@ struct ContentView: View {
                 .navigationSplitViewColumnWidth(min: 165, ideal: 200, max: 260)
         } content: {
             HostListView(store: store)
+                .background(HostShelfSurface.text)
                 .safeAreaInset(edge: .top, spacing: 0) {
                     if let error = store.metadataError {
                         MetadataErrorBanner(store: store, message: error)
@@ -19,7 +21,10 @@ struct ContentView: View {
                 .navigationSplitViewColumnWidth(min: 220, ideal: 280, max: 420)
         } detail: {
             HostDetailColumn(store: store)
+                .background(HostShelfSurface.text)
         }
+        .toolbarBackground(HostShelfSurface.text, for: .windowToolbar)
+        .toolbarBackground(.visible, for: .windowToolbar)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 HStack(spacing: HostShelfSpacing.s6) {
@@ -29,7 +34,8 @@ struct ContentView: View {
                     HostSearchField(
                         text: $store.searchText,
                         focusRequest: store.searchFocusRequest,
-                        onFocusChange: { isSearchFocused = $0 }
+                        onFocusChange: { isSearchFocused = $0 },
+                        onMoveSelection: { store.moveSelection(by: $0) }
                     )
                     .frame(minWidth: 150, idealWidth: 220, maxWidth: 280)
                     if !store.searchText.isEmpty {
@@ -39,22 +45,31 @@ struct ContentView: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel("清除搜索")
                         .help("清除搜索")
+                    } else {
+                        Text("⌘ F").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
                     }
                 }
                 .padding(.horizontal, HostShelfSpacing.s8)
                 .padding(.vertical, HostShelfSpacing.s4)
-                .frame(minHeight: 28)
+                .frame(minHeight: 32)
                 .hostSearchFieldChrome(isFocused: isSearchFocused)
                 .padding(3) // Room for the outer focus ring so the toolbar does not clip it.
-            }
+            }.flatToolbarItem()
+            ToolbarItem {
+                Button(action: openQuickLauncher) {
+                    Label("快速启动", systemImage: "bolt").labelStyle(.titleAndIcon)
+                }
+                .help("打开快速启动浮窗")
+                .accessibilityIdentifier("openQuickLauncher")
+            }.flatToolbarItem()
             ToolbarItem(id: "refreshConfiguration") {
                 RefreshConfigurationButton(isRefreshing: store.isRefreshing) { store.refresh() }
-            }
+            }.flatToolbarItem()
             ToolbarItem {
                 Button { store.showDiagnostics = true } label: {
                     Label("配置诊断", systemImage: store.snapshot.hasWarnings ? "exclamationmark.triangle" : "list.bullet.rectangle")
                 }.help("查看诊断、配置来源、规则和 Include 关系")
-            }
+            }.flatToolbarItem()
         }
         .onChange(of: store.searchText) { _, _ in store.reconcileSelection() }
         .onChange(of: store.sidebarSelection) { _, _ in store.reconcileSelection() }
@@ -99,6 +114,7 @@ private struct HostDetailColumn: View {
 
 private struct HostListView: View {
     @Bindable var store: AppStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var filterTitle: String {
         switch store.sidebarSelection ?? .all {
@@ -125,11 +141,24 @@ private struct HostListView: View {
         let statusHelp = store.isConnecting || store.statusMessage != nil ? status : defaultHelp
         VStack(spacing: 0) {
             HStack {
-                Text(filterTitle).font(.headline)
-                Spacer()
+                Text(filterTitle).font(.title3.weight(.semibold)).lineLimit(1)
                 Text("\(hosts.count)").foregroundStyle(.secondary).monospacedDigit()
-            }.padding(HostShelfSpacing.s12)
-            Divider()
+                Spacer()
+                if store.sidebarSelection != .recent {
+                    Menu {
+                        Picker("排列方式", selection: $store.hostOrder) {
+                            ForEach(HostOrder.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        }.pickerStyle(.inline)
+                    } label: {
+                        Image(systemName: "arrow.up.arrow.down").foregroundStyle(.secondary)
+                    }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    .help("排列方式，\(store.hostOrder.rawValue)")
+                    .accessibilityLabel("排列方式")
+                }
+            }
+            .frame(minHeight: 46)
+            .padding(.horizontal, HostShelfSpacing.s16)
             if hosts.isEmpty {
                 if !store.hasScanned {
                     VStack(spacing: HostShelfSpacing.s12) { ProgressView(); Text("正在读取 SSH 配置…").foregroundStyle(.secondary) }
@@ -155,19 +184,25 @@ private struct HostListView: View {
                 List(selection: $store.selectedHostAlias) {
                     ForEach(hosts) { host in
                         let annotation = store.annotation(for: host.alias)
+                        let selected = store.selectedHostAlias == host.alias
                         HostRow(
                             alias: host.alias,
                             subtitle: HostListPresentation.subtitle(for: host, annotation: annotation),
                             isFavorite: annotation.isFavorite,
                             isProtected: store.requiresConnectionConfirmation(for: host.alias),
+                            isSelected: selected,
                             query: trimmedQuery
                         )
                         .equatable()
+                        .animation(reduceMotion ? nil : HostMotion.selection, value: selected)
                         .tag(host.alias)
                         .contentShape(Rectangle())
+                        .listRowSeparator(.hidden)
                     }
                 }
                 .listStyle(.inset)
+                .contentMargins(.vertical, 0, for: .scrollContent)
+                .scrollContentBackground(.hidden)
                 .contextMenu(forSelectionType: String.self) { aliases in
                     if aliases.count == 1, let alias = aliases.first, visibleAliases.contains(alias),
                        let host = store.host(for: alias) {
@@ -193,7 +228,7 @@ private struct HostListView: View {
                     .help(statusHelp)
                     .accessibilityIdentifier("hostListStatus")
                 Spacer(minLength: HostShelfSpacing.s4)
-                if store.hasScanned {
+                if store.hasScanned && store.statusMessage == nil && !store.isConnecting {
                     Text("上次读取 \(store.snapshot.scannedAt.formatted(date: .omitted, time: .shortened))")
                         .fixedSize()
                 }
@@ -333,13 +368,15 @@ private struct HostRow: View, Equatable {
     let subtitle: String
     let isFavorite: Bool
     let isProtected: Bool
+    let isSelected: Bool
     let query: String
 
     var body: some View {
         HStack(alignment: .center, spacing: HostShelfSpacing.s8) {
             VStack(alignment: .leading, spacing: 2) {
-                aliasText.font(.system(.body, design: .monospaced)).lineLimit(1)
-                subtitleText.font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                aliasText.font(.system(.body, design: .monospaced).weight(isSelected ? .semibold : .regular)).lineLimit(1)
+                    .foregroundStyle(isSelected ? Color.accentColor : Color.primary)
+                subtitleText.font(.callout).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: HostShelfSpacing.s4)
             // At most two trailing marks; both are fixed-size so the alias truncates first.
@@ -359,7 +396,13 @@ private struct HostRow: View, Equatable {
             }
             .fixedSize()
             .layoutPriority(1)
-        }.padding(.vertical, HostShelfSpacing.s4).help(alias)
+        }
+        .frame(minHeight: 44)
+        .hostSelection(isSelected)
+        .overlay(alignment: .bottom) {
+            if !isSelected { Divider().opacity(0.55) }
+        }
+        .help(alias)
     }
 
     private var aliasText: Text {

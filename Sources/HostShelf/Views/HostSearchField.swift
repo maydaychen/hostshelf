@@ -6,6 +6,7 @@ struct HostSearchField: NSViewRepresentable {
     let focusRequest: Int
     /// Reports whether the field editor owns focus, so the surrounding container can draw an aligned focus ring.
     var onFocusChange: ((Bool) -> Void)? = nil
+    var onMoveSelection: ((Int) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -140,10 +141,15 @@ struct HostSearchField: NSViewRepresentable {
         }
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-            guard commandSelector == #selector(NSResponder.cancelOperation(_:)),
-                  let field, control === field,
+            guard let field, control === field, !textView.hasMarkedText(),
                   let window = field.window, window.attachedSheet == nil,
                   window.firstResponder === textView else { return false }
+            if let move = representable.onMoveSelection,
+               commandSelector == #selector(NSResponder.moveUp(_:)) || commandSelector == #selector(NSResponder.moveDown(_:)) {
+                move(commandSelector == #selector(NSResponder.moveUp(_:)) ? -1 : 1)
+                return true
+            }
+            guard commandSelector == #selector(NSResponder.cancelOperation(_:)) else { return false }
             field.stringValue = ""
             representable.text = ""
             window.makeFirstResponder(nil)

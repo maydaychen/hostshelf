@@ -72,7 +72,9 @@ struct InteractionUICheck {
     @MainActor
     private static func checkSearchEscape() throws {
         var query = "fixture"
-        let representable = HostSearchField(text: Binding(get: { query }, set: { query = $0 }), focusRequest: 0)
+        var steps: [Int] = []
+        let representable = HostSearchField(text: Binding(get: { query }, set: { query = $0 }), focusRequest: 0,
+                                            onMoveSelection: { steps.append($0) })
         let coordinator = representable.makeCoordinator()
         let field = HostSearchField.SearchTextField(frame: NSRect(x: 20, y: 20, width: 200, height: 24))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 100),
@@ -86,6 +88,11 @@ struct InteractionUICheck {
             throw Failure.check("search field editor setup")
         }
         let cancel = #selector(NSResponder.cancelOperation(_:))
+        guard coordinator.control(field, textView: editor, doCommandBy: #selector(NSResponder.moveDown(_:))),
+              coordinator.control(field, textView: editor, doCommandBy: #selector(NSResponder.moveUp(_:))),
+              steps == [1, -1], window.firstResponder === editor else {
+            throw Failure.check("arrow keys move the result selection without leaving the search field")
+        }
         guard !coordinator.control(NSTextField(), textView: editor, doCommandBy: cancel),
               !coordinator.control(field, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:))),
               query == "fixture" else { throw Failure.check("unrelated editor or command intercepted") }

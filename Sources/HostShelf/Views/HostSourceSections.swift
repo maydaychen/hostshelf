@@ -2,6 +2,35 @@ import AppKit
 import HostShelfCore
 import SwiftUI
 
+struct InspectorDisclosure: View {
+    let title: String
+    let symbol: String
+    let summary: String
+    @Binding var expanded: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button {
+            withAnimation(reduceMotion ? nil : HostMotion.selection) { expanded.toggle() }
+        } label: {
+            HStack(spacing: HostShelfSpacing.s8) {
+                Image(systemName: symbol).frame(width: 18)
+                Text(title).hostSectionTitle().foregroundStyle(.primary).fixedSize()
+                Spacer(minLength: HostShelfSpacing.s4)
+                Text(summary).font(.callout).lineLimit(1).truncationMode(.middle)
+                Image(systemName: "chevron.right").font(.caption)
+                    .rotationEffect(.degrees(expanded ? 90 : 0))
+            }
+            .foregroundStyle(.secondary)
+            .frame(minHeight: 22)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title)，\(summary)")
+        .accessibilityValue(expanded ? "已展开" : "已折叠")
+    }
+}
+
 struct HostDeclarationsSection: View {
     var store: AppStore
     let host: HostEntry
@@ -19,8 +48,7 @@ struct HostDeclarationsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: HostShelfSpacing.s16) {
-            Text("全部声明").hostSectionTitle()
-            Text("按来源文件分组。声明可能受公共规则、顺序或条件影响；点击行号查看原文。")
+            Text("声明可能受公共规则、顺序或条件影响。点击行号查看原文。")
                 .font(.caption).foregroundStyle(.secondary)
             if host.declarations.isEmpty {
                 Text("此别名没有可展示的独立参数；可能使用公共规则或默认设置。")
@@ -89,7 +117,6 @@ struct HostSourceExcerptsSection: View {
     var body: some View {
         let excerptsByPath = excerptsByPath
         VStack(alignment: .leading, spacing: HostShelfSpacing.s12) {
-            Text("来源片段").hostSectionTitle()
             ForEach(sourcePaths, id: \.self) { path in
                 let excerpt = excerptsByPath[path]
                 VStack(alignment: .leading, spacing: HostShelfSpacing.s8) {
