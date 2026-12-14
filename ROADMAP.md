@@ -2,20 +2,20 @@
 
 ## 当前状态
 
-当前公开预发布版本为 **0.2.1（6）**，最低支持 macOS 14，修复了上一版 `0.2.0（5）` 匿名包因 `ad-hoc` 签名同时开启 Hardened Runtime 导致加载 `HostShelfCore.framework` 触发 dyld Team ID 校验失败崩溃的问题。采用 `./script/package.sh --anonymous` 生成 ARM／Intel 独立匿名 DMG（外层 DMG 未签名，内部 App 与 Framework 仅采用本地 `ad-hoc` 签名：`Signature=adhoc`、`TeamIdentifier=not set`，关闭 Hardened Runtime，不含 Developer ID 证书或 Apple 公证），并在构建／打包／校验链路中接入本机架构 `--smoke-check` 启动冒烟；发布入口为 [v0.2.1 预发布 Release](https://github.com/maydaychen/hostshelf/releases/tag/v0.2.1)。全量推送前门禁与匿名双架构打包校验均已通过；Intel／macOS 14 实机运行、前台 GUI／全局热键／系统登录项审批及真实终端交接仍待实机验收。
+本次预发布版本为 [v0.3.0（7）](https://github.com/maydaychen/hostshelf/releases/tag/v0.3.0)，最低支持 macOS 14。提供 Apple Silicon 和 Intel 两份独立的 DMG 及配套 SHA-256 文件。沿用 `--anonymous` 构建，外层 DMG 未签名，应用和内嵌框架采用本地 `ad-hoc` 签名，关闭 Hardened Runtime，未经 Apple 公证。
 
 | 范围 | 实现状态 |
 | --- | --- |
 | 配置索引 | 只读汇总 Host 与递归 Include，侧栏仅列含主机来源，完整来源在诊断页查看 |
 | 主机管理 | 模糊搜索高亮、全局快速启动浮窗、多标签、最近入口、空分组删除、高危连接确认与防抖备注保存 |
-| 原生界面 | 当前源码采用扁平三栏、浅色选中态、按需展开的声明与来源、跳板路径回放及无阴影快速启动浮窗。已用隔离样例检查明暗窗口，尚未随公开包分发 |
+| 原生界面 | 扁平三栏、浅色选中态、按需展开的声明与来源、跳板路径回放及无阴影快速启动浮窗。已用隔离样例检查明暗窗口及浮窗 |
 | 终端与外部协作 | 支持 Terminal／iTerm2／Ghostty 常规及 `ssh -N` 隧道交接，以及 VS Code／Cursor／Zed 跳行与 Remote-SSH |
 | 刷新与自启 | 启动首次读取后仅手动刷新；支持设置页 `SMAppService` 登录自启与 Carbon 全局热键录制 |
 | 分发 | ARM／Intel 独立匿名 `ad-hoc` 构建（外层 DMG 未签名），版本与应用身份一致 |
 
 ## 进行中与待验证事项
 
-- **0.2.1 实机复测**：已生成并校验修复 `ad-hoc` 签名启动崩溃的 `0.2.1（6）` 匿名公开预发布包，并已通过本机 `arm64` Release 与挂载 DMG 下的 `--smoke-check` 动态库加载冒烟验证；当前仍仅在 ARM／macOS 27 完成离线与离屏窗口回归，千台列表加载时在 `SwiftUI.OutlineListCoordinator` / `AppKit._cacheRowSpansInRange` 仍记录 1 条框架层自动行高重入警告，**Intel 物理机与 macOS 14 实机运行、真实双击／全局热键／系统登录项交互及真实终端交接仍待实机验收**。
+- **大列表复测** 千台主机列表离屏回归曾记录 1 条 AppKit 自动行高重入警告。真实双击、全局热键和系统登录项交互仍待实机确认。
 
 - **交互复测** 已用隔离主机在原生窗口核对明暗模式、窄窗口与编辑表单。系统“减少动态效果”开关、长指令、设置大字与滚动、全局快捷键、真实关窗通知及退出事件分发仍待实机复测。
 - **终端交接**：三款终端的实际 Apple Events 允许、拒绝、恢复、新窗口和已有会话保护；Ghostty 原生选择与重启恢复的完整流程，以及 iTerm2 原生运行仍需验证。另待独立评估 `TerminalLauncher` 在后台串行队列调用主线程专用 `NSAppleScript` 的线程安全设计。参数与隔离回归通过不代表实际交接成功。
@@ -25,6 +25,7 @@
 
 ## 最近完成
 
+- 2026-12-15 00:28（北京时间）升版至 `0.3.0（7）`，同步安装说明，完成扁平化主机目录的 Apple Silicon 和 Intel 匿名预发布打包。
 - 2026-12-13 02:14（北京时间）按确认稿改为扁平三栏，加入列表排序、搜索方向键、操作原位反馈、备注编辑表单、声明折叠与跳板路径回放。保留原生选择、连接确认和手动刷新边界，未升版、打包或发布。
 - 2026-11-28 15:45：完成 A+B 原生界面样式与视觉令牌优化（未升版、未重新打包发布 `dist/`）：更新 `DESIGN.md`；新增 `Sources/HostShelf/Views/HostShelfTheme.swift` 收敛系统语义令牌，并提供 `HostTag`／`HostChip` 组件；`HostRow` 去除重复终端图标与条件图标，行尾同时保留盾牌与星标（最多 2 个，防止盾牌挤掉星标）；详情页理顺信息层级并移除孤立灰卡；`HostSourceSections`／`HostTopologySection` 改用 `textBackgroundColor` 底色加 `1 px` 细边框；`HostSearchField` 容器与系统焦点环对齐；`MetadataErrorBanner` 移入内容列顶部 `.safeAreaInset`；同步更新 `script/test_app_interactions.sh` 并以 `xcodegen generate` 重生成工程。
 - 2026-11-27 16:08：升版至 `0.2.1（6）` 并按 `--anonymous` 匿名流程重新构建双架构 DMG，修复 `0.2.0` 匿名构建因 `ad-hoc` 签名启用 Hardened Runtime 导致的启动崩溃，同步更新 `README.md`、`docs/acceptance.md` 与 `ROADMAP.md` 准备 `v0.2.1` 预发布上线。
@@ -46,10 +47,10 @@
 - 2026-10-25 23:22：完成终端后台交接及重复请求保护、轻量成功反馈、备注防抖与失败草稿保护；补齐最近排序、空组清理、搜索 Esc、高亮、多地址摘要和 Include 提示分级。界面改动的整窗验收仍在进行中。
 - 2026-10-25 22:34：重构空状态为受控的 HostEmptyStateCard 组件，恢复侧栏导航高度基准，彻底消除系统大标题与空状态文字的重叠现象。
 - 2026-10-25 22:28：优化空状态布局为居顶自然呼吸留白（Top-aligned），消除垂直居中造成的空旷感与视线断层，并更新本机安装运行。
-- 2026-10-25 22:12：修复侧栏空状态上下文错乱与中间栏双层标题重叠问题，为收藏、分组和来源提供专属空状态引导。
 
 ## 最近验证
 
+- 2026-12-15 00:28（北京时间）`./scripts/verify-before-push.sh` 复跑通过全部 11 项检查，含 79 项 Core、4 项手动刷新、5 项终端替身、20 项交互和 17 项隐私测试。交互初次超时，复跑耗时 91.98 秒，千台列表仍记录 1 条 AppKit 重入警告。双架构 Debug／Release 构建、匿名 DMG 挂载校验和 ARM 启动冒烟通过，未连接真实主机。
 - 2026-12-13 02:14（北京时间）本地 `./scripts/verify-before-push.sh` 通过全部 11 项检查，含 79 项 Core 测试、手动刷新、终端替身、20 项交互与千台列表检查、17 项隐私测试、双架构 Debug／Release 构建、二进制路径检查及 ARM 启动冒烟。隔离窗口检查覆盖 1120 × 720 明暗界面、880 × 560 内容区、备注表单完成关闭和 600 × 420 浮窗聚焦与 Esc 关闭。展开声明未读取原文，展开来源后读取 1 次。改动前后千台列表测试均记录 1 条 AppKit 表格重入警告。Intel 仅交叉编译，无真实主机连接。
 - 2026-11-28 15:45：A+B 界面样式优化后 `xcodegen generate` 重生成工程成功；Core 79 项单测、手动刷新 4 项、终端桥接 5 项、交互与千台列表回归 20 项（含 `LargeListLayoutCheck` 1120×720 与 880×560 断点）全部通过；`./script/build.sh arm64` 与 `./script/build.sh x86_64` 编译成功（`x86_64` 为交叉编译，不代替 Intel 原生运行验收）；Harness `task` 门禁通过（55 个维护文件 0 行数警告、17 项二进制隐私单测全过）。未重跑 Release 打包；前台亮／暗模式视觉、Intel 物理机与 macOS 14 实机视觉及交互仍待实机验收。
 - 2026-11-27 16:12：`0.2.1（6）` 已推送 `v0.2.1` 标签并发布公开预发布 Release；本地与无认证公开下载的四份附件字节完全一致，经 `./script/verify_packages.sh --anonymous` 确认外层 DMG 未签名、无公证票据、`hdiutil verify` 通过、内部为 `0.2.1 (6)`、`Signature=adhoc`、`TeamIdentifier=not set`、无 `Authority=`、`runtimeEnabled: false`、`privacyAudit` 零问题，且挂载内通过本机 `arm64` `--smoke-check`；全量推送前门禁通过。Intel 物理机、macOS 14 实机与前台 GUI 交互仍待验收。
@@ -71,7 +72,6 @@
 - 2026-10-25 23:40：空状态条件经无诊断、仅提示、含警告三态静态复核，ARM／Intel Debug 构建及 Harness 静态检查通过；未重复整窗运行验收。
 - 2026-10-25 23:22：最终源码的 50 条 Core 测试、17 条隐私回归、手动刷新、终端及新增交互隔离回归、双架构 Debug／Release 构建、二进制路径隐私和 Harness 验证通过；只读检查确认 SSH 配置摘要一致。原生搜索组件 Esc 通过，不代表完整快捷键或真实终端验收。
 - 2026-10-25 22:12：回归验证通过，覆盖 Core 47 条单测、手动刷新、终端桥接隔离测试、只读检查以及 ARM／Intel 双架构 Debug 构建。
-- 2026-10-25 14:17：公证 ARM 版实际运行验收通过，覆盖启动、首次索引、主窗口响应及升级后的配置、元数据和终端偏好保留。
 
 历史版本的验收范围与限制见[验收记录](docs/acceptance.md)。
 
