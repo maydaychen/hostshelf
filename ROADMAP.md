@@ -25,7 +25,7 @@
 
 ## 最近完成
 
-- 2026-12-15 00:28（北京时间）升版至 `0.3.0（7）`，同步安装说明，完成扁平化主机目录的 Apple Silicon 和 Intel 匿名预发布打包。
+- 2026-12-15 00:30（北京时间）已推送扁平化主机目录并发布 [v0.3.0（7）](https://github.com/maydaychen/hostshelf/releases/tag/v0.3.0) 公开预发布版，标签指向 `62a09fa`。两份 DMG 及配套校验文件均已匿名下载，逐字节对比与本地原件一致，详见[验收记录](docs/acceptance.md)。
 - 2026-12-13 02:14（北京时间）按确认稿改为扁平三栏，加入列表排序、搜索方向键、操作原位反馈、备注编辑表单、声明折叠与跳板路径回放。保留原生选择、连接确认和手动刷新边界，未升版、打包或发布。
 - 2026-11-28 15:45：完成 A+B 原生界面样式与视觉令牌优化（未升版、未重新打包发布 `dist/`）：更新 `DESIGN.md`；新增 `Sources/HostShelf/Views/HostShelfTheme.swift` 收敛系统语义令牌，并提供 `HostTag`／`HostChip` 组件；`HostRow` 去除重复终端图标与条件图标，行尾同时保留盾牌与星标（最多 2 个，防止盾牌挤掉星标）；详情页理顺信息层级并移除孤立灰卡；`HostSourceSections`／`HostTopologySection` 改用 `textBackgroundColor` 底色加 `1 px` 细边框；`HostSearchField` 容器与系统焦点环对齐；`MetadataErrorBanner` 移入内容列顶部 `.safeAreaInset`；同步更新 `script/test_app_interactions.sh` 并以 `xcodegen generate` 重生成工程。
 - 2026-11-27 16:08：升版至 `0.2.1（6）` 并按 `--anonymous` 匿名流程重新构建双架构 DMG，修复 `0.2.0` 匿名构建因 `ad-hoc` 签名启用 Hardened Runtime 导致的启动崩溃，同步更新 `README.md`、`docs/acceptance.md` 与 `ROADMAP.md` 准备 `v0.2.1` 预发布上线。

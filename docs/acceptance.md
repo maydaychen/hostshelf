@@ -304,3 +304,16 @@ python3 scripts/harness/verify.py --mode task
 
 - **无认证公开下载复验（2026-11-27 16:12）**：已推送至 `maydaychen/hostshelf`（`main` 提交 `eab3a59`、标签 `v0.2.1`）并创建公开预发布 [v0.2.1 Release](https://github.com/maydaychen/hostshelf/releases/tag/v0.2.1)（`prerelease=true`、`draft=false`）。在不携带任何认证头的条件下确认 Release 页面返回 `HTTP 200`，直接下载四份公开附件后与本地 `dist/release/` 字节逐一比对完全一致（`cmp -s` 匹配），并经 `./script/verify_packages.sh --anonymous` 对下载包完成外层未签名、`hdiutil verify`、`inspect_artifact.py --mode=--anonymous` 与挂载内 `arm64` `--smoke-check` 复验，临时目录已清理。
 - **遗留缺口**：Intel 物理机运行、macOS 14 实机运行、前台 GUI／全局热键／系统登录项审批及真实终端交接仍待实机验收。
+
+## 0.3.0（7）扁平化主机目录与跳板路径回放
+
+2026-12-15 00:30（北京时间）完成 [v0.3.0 公开预发布版](https://github.com/maydaychen/hostshelf/releases/tag/v0.3.0) 下载复验。标签指向 [62a09fa](https://github.com/maydaychen/hostshelf/commit/62a09fa14c12a5eba60e2a0a34adf1e92b13b757)，包含界面改动 `a79a2d7`。
+
+- 推送前 11 项检查全部通过。交互检查首次超时，按原有 120 秒限制复跑耗时 91.98 秒。千台列表切换通过，仍记录 1 条 AppKit 表格重入警告。
+- 两份匿名 DMG 均通过只读挂载、单架构、版本、最低系统、签名及路径隐私检查。应用和框架采用 `ad-hoc` 签名，未做 Apple 公证。ARM 启动冒烟通过，Intel、macOS 14 实机运行和真实终端交接尚未验证。
+- GitHub 返回的 4 份附件摘要均与本地一致。未登录下载全部附件并逐字节比对通过，两份 DMG 均通过随附 SHA-256 文件校验。
+
+| 安装包 | SHA-256 |
+| --- | --- |
+| `HostShelf-0.3.0-macos-arm64.dmg` | `1502ae581abd47ea83bb097bbb48c6ef801d7002367572ba1244c40dccf8cbda` |
+| `HostShelf-0.3.0-macos-x86_64.dmg` | `bbcc76bec7476dafacd4a0654e4dda229ad7768eefd442f2c7e438834d6dcfd9` |
